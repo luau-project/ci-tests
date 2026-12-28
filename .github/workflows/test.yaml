@@ -1,0 +1,88 @@
+name: LuaRocks issue 1963
+
+on: push
+
+jobs:
+  reproduction:
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: cmd
+
+    strategy:
+
+      fail-fast: false
+
+      matrix:
+
+        lua-version:
+          - 5.1
+          - 5.2
+          - 5.3
+          - 5.4
+          - 5.5
+          - luajit
+
+        source:
+          - luarocks-main
+          - luarocks-pr
+
+    env:
+      LR_DIR: ${{ github.workspace }}\dist
+
+    steps:
+
+      - name: Checkout LuaRocks from main branch
+        if: matrix.source == 'luarocks-main'
+        uses: actions/checkout@v7
+        with:
+          repository: luarocks/luarocks
+          path: luarocks
+
+      - name: Checkout LuaRocks from PR
+        if: matrix.source == 'luarocks-pr'
+        uses: actions/checkout@v7
+        with:
+          repository: luau-project/luarocks
+          path: luarocks
+          ref: fix-broken-install.bat
+
+      - name: Setup MSVC (PUC-Lua)
+        if: contains(matrix.lua-version, 'luajit') != 'true'
+        uses: step-security/msvc-dev-cmd@v1
+
+      - name: Install Lua
+        uses: luarocks/gh-actions-lua@v14
+        with:
+          luaVersion: ${{ matrix.lua-version }}
+
+      - name: Install LuaRocks
+        working-directory: luarocks
+        run: |
+          IF "${{ matrix.lua-version }}"=="luajit" (
+            SET TOOLCHAIN=/MW
+            SET LV=5.1
+            SET INCDIR=${{ github.workspace }}\.lua\include\luajit-2.1
+          ) ELSE (
+            SET TOOLCHAIN=/MSVC
+            SET LV=${{ matrix.lua-version }}
+            SET INCDIR=${{ github.workspace }}\.lua\include
+          )
+          .\install.bat ^
+            /P %LR_DIR% ^
+            /LV %LV% ^
+            /LUA ${{ github.workspace }}\.lua ^
+            /INC %INCDIR% ^
+            %TOOLCHAIN% ^
+            /NOREG ^
+            /NOADMIN ^
+            /Q
+
+      - name: Show LuaRocks installation tree
+        run: |
+          tree /F %LR_DIR%
+
+      - name: Print LuaRocks version
+        run: |
+          %LR_DIR%\luarocks.bat --version
